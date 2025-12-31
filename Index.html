@@ -1,0 +1,308 @@
+12.31 3:35 PM
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Pro Decision Spinner</title>
+    <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.6.0/dist/confetti.browser.min.js"></script>
+    <style>
+        :root {
+            --primary: #6366f1;
+            --bg: #f8fafc;
+            --card: #ffffff;
+            --text: #1e293b;
+            --accent: #10b981;
+        }
+
+        body {
+            font-family: 'Segoe UI', system-ui, sans-serif;
+            background-color: var(--bg);
+            color: var(--text);
+            margin: 0;
+            display: flex;
+            justify-content: center;
+            min-height: 100vh;
+            padding: 20px;
+        }
+
+        .main-layout {
+            display: grid;
+            grid-template-columns: 1fr 300px;
+            gap: 2rem;
+            width: 100%;
+            max-width: 1100px;
+        }
+
+        .spinner-section {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 1.5rem;
+        }
+
+        /* Spinner Styles */
+        .wheel-container {
+            position: relative;
+            width: 100%;
+            max-width: 450px;
+            aspect-ratio: 1;
+        }
+
+        #wheel-svg {
+            width: 100%;
+            height: 100%;
+            transform: rotate(-90deg);
+            transition: transform 4s cubic-bezier(0.15, 0, 0.15, 1);
+        }
+
+        .arrow {
+            position: absolute;
+            top: -15px;
+            left: 50%;
+            transform: translateX(-50%);
+            width: 30px;
+            height: 40px;
+            background: #ef4444;
+            clip-path: polygon(50% 100%, 0 0, 100% 0);
+            z-index: 10;
+            filter: drop-shadow(0 2px 4px rgba(0,0,0,0.2));
+        }
+
+        /* Controls & Sidebar */
+        .card {
+            background: var(--card);
+            padding: 1.5rem;
+            border-radius: 12px;
+            box-shadow: 0 4px 6px -1px rgb(0 0 0 / 0.1);
+        }
+
+        .history-sidebar {
+            display: flex;
+            flex-direction: column;
+            max-height: 80vh;
+        }
+
+        .history-list {
+            overflow-y: auto;
+            margin-top: 1rem;
+            list-style: none;
+            padding: 0;
+        }
+
+        .history-item {
+            padding: 8px 12px;
+            border-bottom: 1px solid #e2e8f0;
+            font-size: 0.9rem;
+            display: flex;
+            justify-content: space-between;
+        }
+
+        .input-group { display: flex; gap: 8px; margin-bottom: 1rem; }
+        
+        input[type="text"] {
+            flex-grow: 1;
+            padding: 10px;
+            border: 1px solid #cbd5e1;
+            border-radius: 6px;
+        }
+
+        button {
+            padding: 10px 15px;
+            border: none;
+            border-radius: 6px;
+            cursor: pointer;
+            font-weight: 600;
+        }
+
+        .btn-add { background: var(--primary); color: white; }
+        .btn-spin { background: var(--accent); color: white; width: 100%; font-size: 1.2rem; }
+        .btn-clear { background: #94a3b8; color: white; font-size: 0.8rem; margin-top: auto; }
+
+        .tag {
+            background: #e2e8f0;
+            padding: 4px 10px;
+            border-radius: 15px;
+            display: inline-flex;
+            align-items: center;
+            gap: 5px;
+            margin: 2px;
+            font-size: 0.85rem;
+        }
+
+        @media (max-width: 850px) {
+            .main-layout { grid-template-columns: 1fr; }
+            .history-sidebar { max-height: 300px; }
+        }
+    </style>
+</head>
+<body>
+
+    <div class="main-layout">
+        <div class="spinner-section">
+            <h1>Decision Spinner</h1>
+            
+            <div class="wheel-container">
+                <div class="arrow"></div>
+                <svg id="wheel-svg" viewBox="0 0 100 100"></svg>
+            </div>
+
+            <button class="btn-spin" id="spin-btn">SPIN WHEEL</button>
+
+            <div class="card" style="width: 100%; box-sizing: border-box;">
+                <div class="input-group">
+                    <input type="text" id="option-input" placeholder="New option...">
+                    <button class="btn-add" id="add-btn">Add</button>
+                </div>
+                <div style="margin-bottom: 10px;">
+                    <input type="checkbox" id="elimination-mode">
+                    <label for="elimination-mode"><strong>Elimination Mode</strong></label>
+                </div>
+                <div id="options-list"></div>
+            </div>
+        </div>
+
+        <div class="card history-sidebar">
+            <h3>Recent Winners</h3>
+            <ul class="history-list" id="history-list"></ul>
+            <button class="btn-clear" id="clear-history">Clear History</button>
+        </div>
+    </div>
+
+    <script>
+        let options = JSON.parse(localStorage.getItem('spinnerOptions')) || ['Coffee', 'Tea', 'Water', 'Juice'];
+        let history = JSON.parse(localStorage.getItem('spinnerHistory')) || [];
+        let currentRotation = 0;
+        
+        const wheelSvg = document.getElementById('wheel-svg');
+        const historyList = document.getElementById('history-list');
+        const optionsList = document.getElementById('options-list');
+        const optionInput = document.getElementById('option-input');
+        const spinBtn = document.getElementById('spin-btn');
+        const eliminationToggle = document.getElementById('elimination-mode');
+
+        const COLORS = ['#6366f1', '#8b5cf6', '#ec4899', '#f43f5e', '#f59e0b', '#10b981', '#06b6d4'];
+
+        function updateData() {
+            localStorage.setItem('spinnerOptions', JSON.stringify(options));
+            localStorage.setItem('spinnerHistory', JSON.stringify(history));
+            renderWheel();
+            renderOptions();
+            renderHistory();
+        }
+
+        function renderOptions() {
+            optionsList.innerHTML = '';
+            options.forEach((opt, i) => {
+                const tag = document.createElement('span');
+                tag.className = 'tag';
+                tag.innerHTML = `${opt} <span style="cursor:pointer" onclick="removeOption(${i})">×</span>`;
+                optionsList.appendChild(tag);
+            });
+        }
+
+        function renderHistory() {
+            historyList.innerHTML = '';
+            history.slice().reverse().forEach(item => {
+                const li = document.createElement('li');
+                li.className = 'history-item';
+                li.innerHTML = `<span>${item.name}</span> <small>${item.time}</small>`;
+                historyList.appendChild(li);
+            });
+        }
+
+        function renderWheel() {
+            wheelSvg.innerHTML = '';
+            if (options.length === 0) return;
+            
+            const sliceAngle = 360 / options.length;
+            options.forEach((opt, i) => {
+                const startAngle = i * sliceAngle;
+                const endAngle = (i + 1) * sliceAngle;
+                
+                // SVG Path
+                const x1 = 50 + 50 * Math.cos(Math.PI * startAngle / 180);
+                const y1 = 50 + 50 * Math.sin(Math.PI * startAngle / 180);
+                const x2 = 50 + 50 * Math.cos(Math.PI * endAngle / 180);
+                const y2 = 50 + 50 * Math.sin(Math.PI * endAngle / 180);
+                
+                const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
+                path.setAttribute("d", `M 50 50 L ${x1} ${y1} A 50 50 0 ${sliceAngle > 180 ? 1 : 0} 1 ${x2} ${y2} Z`);
+                path.setAttribute("fill", COLORS[i % COLORS.length]);
+                path.setAttribute("stroke", "white");
+                path.setAttribute("stroke-width", "0.3");
+                
+                // Text
+                const textAngle = startAngle + sliceAngle / 2;
+                const text = document.createElementNS("http://www.w3.org/2000/svg", "text");
+                const tx = 50 + 35 * Math.cos(Math.PI * textAngle / 180);
+                const ty = 50 + 35 * Math.sin(Math.PI * textAngle / 180);
+                
+                text.setAttribute("x", tx);
+                text.setAttribute("y", ty);
+                text.setAttribute("fill", "white");
+                text.setAttribute("font-size", options.length > 20 ? "1.5" : "3");
+                text.setAttribute("text-anchor", "middle");
+                text.setAttribute("transform", `rotate(${textAngle}, ${tx}, ${ty})`);
+                text.textContent = opt.length > 8 ? opt.substring(0, 6) + '..' : opt;
+                
+                wheelSvg.appendChild(path);
+                wheelSvg.appendChild(text);
+            });
+        }
+
+        function spin() {
+            if (options.length < 2) return alert("Add more options to spin!");
+            
+            spinBtn.disabled = true;
+            const spinDuration = 4000;
+            const extraSpins = 7 + Math.random() * 5;
+            const randomOffset = Math.random() * 360;
+            currentRotation += (extraSpins * 360) + randomOffset;
+            
+            wheelSvg.style.transform = `rotate(${currentRotation - 90}deg)`;
+
+            setTimeout(() => {
+                spinBtn.disabled = false;
+                const actualDegrees = (currentRotation % 360);
+                const sliceSize = 360 / options.length;
+                const winningIndex = Math.floor((360 - actualDegrees) / sliceSize) % options.length;
+                const winner = options[winningIndex];
+
+                confetti({ particleCount: 150, spread: 70, origin: { y: 0.6 } });
+
+                // Update History
+                history.push({ name: winner, time: new Date().toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'}) });
+                
+                if (eliminationToggle.checked) {
+                    options.splice(winningIndex, 1);
+                }
+                updateData();
+            }, spinDuration);
+        }
+
+        function removeOption(index) {
+            options.splice(index, 1);
+            updateData();
+        }
+
+        document.getElementById('add-btn').onclick = () => {
+            const val = optionInput.value.trim();
+            if (val) {
+                options.push(val);
+                optionInput.value = '';
+                updateData();
+            }
+        };
+
+        document.getElementById('clear-history').onclick = () => {
+            history = [];
+            updateData();
+        };
+
+        spinBtn.onclick = spin;
+        updateData(); // Init
+    </script>
+</body>
+</html>
+
